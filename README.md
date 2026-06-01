@@ -1,6 +1,6 @@
 # Encryption-Tool
 
-Download `InstantENCDEC.py` and `install_linux.sh` onto your Desktop.
+Download `InstantENCDEC` and `install_linux.sh` onto your Desktop.
 
 Run this in Bash on your Desktop:
 
