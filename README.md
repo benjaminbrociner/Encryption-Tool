@@ -4,8 +4,6 @@ A small desktop tool that locks any file with a password and unlocks it again.
 Encrypting `report.pdf` creates `report.pdf.vault`. On Linux, double-clicking a
 `.vault` file asks for the password and opens the unlocked file.
 
-![Crypto Vault main menu](docs/screenshot.png)
-
 ## Features
 
 - Encrypt and decrypt any file type from a simple window
