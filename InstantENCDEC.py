@@ -13,7 +13,9 @@ import getpass
 import tkinter as tk
 from tkinter import simpledialog, messagebox, filedialog
 import subprocess
+import tempfile
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -54,6 +56,45 @@ def decrypted_path_for(encrypted_file_path: str) -> str:
     return encrypted_file_path + ".decrypted"
 
 
+def write_private_atomic(path: str, *chunks: bytes):
+    """Write a file readable only by the owner, replacing any old file in one step.
+
+    The data goes to a temporary file in the same folder first and is renamed
+    over the destination only once it is fully on disk, so a failed write (disk
+    full, permission error) leaves any existing file untouched. mkstemp creates
+    the file with mode 0600, and the rename keeps that mode.
+    """
+    directory = os.path.dirname(os.path.abspath(path))
+    try:
+        fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".cryptovault-", suffix=".tmp")
+    except OSError as e:
+        # Report the file the user asked for, not the temporary name
+        raise OSError(e.errno, e.strerror, path) from e
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            for chunk in chunks:
+                f.write(chunk)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def error_message(exc: Exception) -> str:
+    """Turn an exception from encrypt_file/decrypt_file into a short message."""
+    if isinstance(exc, (InvalidTag, ValueError)):
+        return "Incorrect password or corrupted file."
+    if isinstance(exc, OSError):
+        name = os.path.basename(exc.filename) if exc.filename else "the file"
+        return f"Could not access {name}: {exc.strerror or exc}"
+    return str(exc) or type(exc).__name__
+
+
 def encrypt_file(file_path: str, password: str):
     with open(file_path, 'rb') as f:
         plaintext = f.read()
@@ -66,10 +107,7 @@ def encrypt_file(file_path: str, password: str):
     ciphertext = aesgcm.encrypt(nonce=iv, data=plaintext, associated_data=None)
 
     encrypted_file_path = vault_path_for(file_path)
-    with open(encrypted_file_path, 'wb') as f:
-        f.write(salt)
-        f.write(iv)
-        f.write(ciphertext)
+    write_private_atomic(encrypted_file_path, salt, iv, ciphertext)
 
     return encrypted_file_path
 
@@ -89,8 +127,7 @@ def decrypt_file(encrypted_file_path: str, password: str):
     plaintext = aesgcm.decrypt(nonce=iv, data=ciphertext, associated_data=None)
 
     original_file_path = decrypted_path_for(encrypted_file_path)
-    with open(original_file_path, 'wb') as f:
-        f.write(plaintext)
+    write_private_atomic(original_file_path, plaintext)
 
     return original_file_path
 
@@ -126,7 +163,10 @@ def gui_offer_delete_original(file_path: str):
         "Delete it now? Keep it if you have not tested the password yet.",
         icon='warning', default='no',
     ):
-        os.remove(file_path)
+        try:
+            os.remove(file_path)
+        except OSError as e:
+            messagebox.showerror("Error", f"Could not delete the original.\n\n{error_message(e)}")
 
 
 # --- Modes ---
@@ -153,8 +193,8 @@ def run_open_file_mode(clicked_file: str):
 
     try:
         decrypted_path = decrypt_file(clicked_file, user_password)
-    except Exception:
-        messagebox.showerror("Access Denied", "Decryption Failed.\nIncorrect password or corrupted file.")
+    except Exception as e:
+        messagebox.showerror("Access Denied", f"Decryption Failed.\n{error_message(e)}")
         return
 
     messagebox.showinfo("Success", f"Vault Unlocked!\n\nSaved as: {os.path.basename(decrypted_path)}")
@@ -181,7 +221,11 @@ def run_gui():
             pwd = gui_ask_new_password(os.path.basename(target_file))
             if not pwd:
                 return
-            encrypt_file(target_file, pwd)
+            try:
+                encrypt_file(target_file, pwd)
+            except Exception as e:
+                messagebox.showerror("Error", f"Encryption failed. Nothing was saved.\n\n{error_message(e)}")
+                return
             messagebox.showinfo("Success", "File successfully encrypted into a .vault!")
             gui_offer_delete_original(target_file)
         finally:
@@ -199,8 +243,8 @@ def run_gui():
             try:
                 decrypt_file(target_vault, pwd)
                 messagebox.showinfo("Success", "Vault successfully unlocked!")
-            except Exception:
-                messagebox.showerror("Error", "Decryption failed. Wrong password or tampered file.")
+            except Exception as e:
+                messagebox.showerror("Error", f"Decryption failed.\n\n{error_message(e)}")
         finally:
             menu.deiconify()
 
@@ -250,12 +294,19 @@ def run_cli():
                 continue
 
             print("[*] Encrypting...")
-            encrypt_file(target_file, user_password)
+            try:
+                encrypt_file(target_file, user_password)
+            except Exception as e:
+                print(f"[-] Encryption failed. Nothing was saved. {error_message(e)}")
+                continue
             print(f"[+] Success! Saved {os.path.basename(vault)}")
 
             if cli_yes(f"[!] {os.path.basename(target_file)} is still on disk unencrypted. Delete it?"):
-                os.remove(target_file)
-                print("[+] Original deleted.")
+                try:
+                    os.remove(target_file)
+                    print("[+] Original deleted.")
+                except OSError as e:
+                    print(f"[-] Could not delete the original. {error_message(e)}")
 
         elif choice == '2':
             print("[*] Opening file browser... please select the .vault file.")
@@ -276,8 +327,8 @@ def run_cli():
             try:
                 decrypt_file(target_vault, user_password)
                 print(f"[+] Success! Vault unlocked to {os.path.basename(out)}")
-            except Exception:
-                print("[-] Decryption Failed: Incorrect password or corrupted file.")
+            except Exception as e:
+                print(f"[-] Decryption Failed: {error_message(e)}")
 
         elif choice == '3':
             print("[*] Exiting Crypto Vault. Stay secure!")

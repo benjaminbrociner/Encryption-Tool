@@ -12,6 +12,10 @@ Encrypting `report.pdf` creates `report.pdf.vault`. On Linux, double-clicking a
 - Double-click a `.vault` file to unlock it (Linux, after running the installer)
 - Optional terminal menu with `--cli`
 - Asks before overwriting an existing file
+- Never leaves a half-written file: output is written to a temporary file and
+  renamed into place only when complete, so a failure keeps the old file intact
+- Vaults and unlocked files are readable only by your user account (mode 600)
+- Clear error messages for unreadable files, read-only folders and full disks
 - Offers to delete the unencrypted original after encrypting
 
 ## Encryption design
