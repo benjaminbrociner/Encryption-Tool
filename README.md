@@ -40,39 +40,87 @@ produces a different key for every file.
 
 A `.vault` file is always 44 bytes larger than the original.
 
-## Run from source
-
-Requires Python 3.9+ with Tk.
-
-```bash
-pip install cryptography
-# Debian/Ubuntu, if tkinter is missing:
-sudo apt install python3-tk
-
-python3 InstantENCDEC.py                 # graphical menu
-python3 InstantENCDEC.py notes.txt.vault # unlock one file directly
-python3 InstantENCDEC.py --cli           # terminal menu
-```
-
 ## Install on Linux (prebuilt binary)
 
-1. Download `dist/InstantENCDEC` and `install_linux.sh` onto your Desktop.
-2. Run this in a terminal on your Desktop:
+The prebuilt binary is for 64-bit (x86-64) Linux and needs no Python.
+
+1. Download `dist/InstantENCDEC` and `install_linux.sh` and put both on your
+   Desktop (`~/Desktop`). The binary must stay there, because the installer
+   points the `.vault` file type at `~/Desktop/InstantENCDEC`.
+2. Open a terminal in your Desktop folder and run:
 
 ```bash
 chmod +x install_linux.sh
 ./install_linux.sh
 ```
 
-This registers the `.vault` file type and sets `~/Desktop/InstantENCDEC` as the
-app that opens it.
+The installer registers the `.vault` file type for your user only (no `sudo`)
+and makes the binary executable.
+
+## How to use it
+
+**Encrypt a file**
+
+1. Start the app by running `~/Desktop/InstantENCDEC` in a terminal.
+2. Click **Encrypt a File** and pick the file.
+3. Choose a password and type it a second time to confirm.
+4. `yourfile.vault` is created next to the original. The app then asks whether
+   to delete the unencrypted original. Say no until you have checked that the
+   vault opens with your password.
+
+**Decrypt a file**
+
+- Double-click the `.vault` file and enter the password. The unlocked file is
+  saved next to the vault (`report.pdf.vault` becomes `report.pdf`) and opens
+  in its usual app.
+- Or start the app, click **Decrypt a Vault**, and pick the file.
+
+The vault itself is kept after decrypting, so you can delete the unlocked copy
+when you are done with it.
+
+## Run from source
+
+Use this on systems where the prebuilt binary does not run. It needs Python 3.9+
+with Tk. The double-click integration and auto-opening of unlocked files work on
+Linux only.
+
+```bash
+git clone https://github.com/benjaminbrociner/Encryption-Tool.git
+cd Encryption-Tool
+
+# Debian/Ubuntu: Tk is a separate package
+sudo apt install python3-tk python3-venv
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install cryptography
+
+python3 InstantENCDEC.py                 # graphical menu
+python3 InstantENCDEC.py notes.txt.vault # unlock one file directly
+python3 InstantENCDEC.py --cli           # terminal menu (files are still picked in a file browser)
+```
 
 ### Building the binary yourself
 
+Inside the same virtual environment:
+
 ```bash
-pip install cryptography pyinstaller
+pip install pyinstaller
 pyinstaller --onefile InstantENCDEC.py   # output: dist/InstantENCDEC
 ```
+
+## Uninstall (Linux)
+
+```bash
+rm ~/.local/share/applications/cryptovault.desktop
+rm ~/.local/share/mime/packages/x-vault.xml
+update-mime-database ~/.local/share/mime
+update-desktop-database ~/.local/share/applications
+rm ~/Desktop/InstantENCDEC
+```
+
+Your `.vault` files are not touched. Keep a copy of the app if you still need
+to open them.
 
 ## Limitations
 
