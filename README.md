@@ -44,7 +44,9 @@ A `.vault` file is always 44 bytes larger than the original.
 
 The prebuilt binary is for 64-bit (x86-64) Linux and needs no Python.
 
-1. Download `dist/InstantENCDEC` and `install_linux.sh` and put both on your
+1. Download `InstantENCDEC` from the latest
+   [release](https://github.com/benjaminbrociner/Encryption-Tool/releases/latest)
+   and `install_linux.sh` from this repo, and put both on your
    Desktop (`~/Desktop`). The binary must stay there, because the installer
    points the `.vault` file type at `~/Desktop/InstantENCDEC`.
 2. Open a terminal in your Desktop folder and run:

@@ -1,0 +1,13 @@
+# Build output (the binary is attached to GitHub Releases instead)
+dist/
+build/
+*.spec
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Never commit encrypted test files
+*.vault
