@@ -141,6 +141,10 @@ pip install pyinstaller
 pyinstaller --onefile InstantENCDEC.py   # output: dist/InstantENCDEC
 ```
 
+Releases are built the same way by GitHub Actions (`.github/workflows/release.yml`)
+whenever a version tag is pushed, and each release includes a SHA-256 checksum
+(`InstantENCDEC.sha256`).
+
 ## Uninstall (Linux)
 
 ```bash

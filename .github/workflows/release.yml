@@ -1,0 +1,39 @@
+name: release
+
+# Push an annotated tag such as v1.1.0 to build the Linux binary and publish a
+# GitHub Release. The tag message becomes the release notes.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # Build on the oldest supported Ubuntu so the binary runs on older glibc too.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install Tk and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk python3-venv
+          python3 -m venv .venv
+          .venv/bin/pip install "cryptography>=44" pyinstaller
+      - name: Run tests
+        run: .venv/bin/python -m unittest discover -s tests -v
+      - name: Build binary
+        run: |
+          .venv/bin/pyinstaller --onefile InstantENCDEC.py
+          ./dist/InstantENCDEC --help
+          (cd dist && sha256sum InstantENCDEC > InstantENCDEC.sha256)
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/InstantENCDEC dist/InstantENCDEC.sha256 install_linux.sh \
+            --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-from-tag
