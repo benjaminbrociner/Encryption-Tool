@@ -134,3 +134,7 @@ to open them.
 - **Unlocked files are plain files.** After decrypting, the unencrypted file
   stays on disk until you delete it.
 - **Whole files are loaded into memory**, so very large files need enough RAM.
+
+## License
+
+[MIT](LICENSE)
