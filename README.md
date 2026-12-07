@@ -21,24 +21,44 @@ Encrypting `report.pdf` creates `report.pdf.vault`. On Linux, double-clicking a
 | Part | Choice |
 |---|---|
 | Cipher | AES-256-GCM (authenticated encryption: a wrong password or any change to the file is detected) |
-| Key derivation | PBKDF2-HMAC-SHA256, 480,000 iterations, 32-byte key |
+| Key derivation | Argon2id: 64 MiB memory, 3 passes, 4 lanes, 32-byte key. If the installed `cryptography` has no Argon2id (before version 44), scrypt with N=2^17, r=8, p=1 |
 | Salt | 16 random bytes, new for every file |
 | Nonce | 12 random bytes, new for every file |
+| Header | Format version, KDF and its parameters, salt and nonce. The whole header is authenticated as GCM associated data |
+| Password | At least 12 characters for new vaults |
 | Library | [`cryptography`](https://cryptography.io/) |
 
 The password is never stored. Each file gets its own salt, so the same password
-produces a different key for every file.
+produces a different key for every file. Both key derivation functions are
+memory-hard, which makes guessing passwords on GPUs expensive.
 
-### `.vault` file layout
+### `.vault` file layout (version 2)
 
 ```
-+-----------+------------+---------------------------------------------+
-| salt      | nonce      | ciphertext + 16-byte GCM authentication tag |
-| 16 bytes  | 12 bytes   | (same length as the original) + 16 bytes    |
-+-----------+------------+---------------------------------------------+
+offset  size  field
+     0     4  magic "CVLT"
+     4     1  format version (2)
+     5     1  KDF: 1 = Argon2id, 2 = scrypt
+     6    12  KDF parameters, three big-endian uint32
+              Argon2id: memory (KiB), passes, lanes
+              scrypt:   log2(N), r, p
+    18    16  salt
+    34    12  nonce
+    46     n  ciphertext (same length as the original)
+  46+n    16  GCM authentication tag
 ```
 
-A `.vault` file is always 44 bytes larger than the original.
+A version 2 vault is always 62 bytes larger than the original. Bytes 0 to 45
+are passed to AES-GCM as associated data, so changing any of them makes
+decryption fail. When opening a vault, KDF parameters are checked against upper
+limits before use, so a crafted file cannot make the tool allocate gigabytes of
+memory.
+
+**Older vaults.** Vaults made by version 1 of the tool have no header (salt,
+nonce, then ciphertext) and use PBKDF2-HMAC-SHA256 with 480,000 iterations.
+They still open: the tool recognises a version 2 vault by its header and
+otherwise reads the file as version 1. Encrypting the file again produces a
+version 2 vault.
 
 ## Install on Linux (prebuilt binary)
 
@@ -65,10 +85,10 @@ and makes the binary executable.
 
 1. Start the app by running `~/Desktop/InstantENCDEC` in a terminal.
 2. Click **Encrypt a File** and pick the file.
-3. Choose a password and type it a second time to confirm.
-4. `yourfile.vault` is created next to the original. The app then asks whether
-   to delete the unencrypted original. Say no until you have checked that the
-   vault opens with your password.
+3. Choose a password of at least 12 characters and type it a second time to confirm.
+4. `yourfile.ext.vault` (for example `report.pdf.vault`) is created next to the
+   original. The app then asks whether to delete the unencrypted original. Say
+   no until you have checked that the vault opens with your password.
 
 **Decrypt a file**
 
@@ -95,12 +115,22 @@ sudo apt install python3-tk python3-venv
 
 python3 -m venv .venv
 source .venv/bin/activate
-pip install cryptography
+pip install "cryptography>=44"   # 44 or newer adds Argon2id
 
 python3 InstantENCDEC.py                 # graphical menu
 python3 InstantENCDEC.py notes.txt.vault # unlock one file directly
 python3 InstantENCDEC.py --cli           # terminal menu (files are still picked in a file browser)
 ```
+
+### Running the tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+The tests cover the version 2 round trip with both KDFs, decryption of
+version 1 vaults, tampered headers and ciphertext, truncated files, wrong
+passwords and the password length rule. They do not need Tk.
 
 ### Building the binary yourself
 
