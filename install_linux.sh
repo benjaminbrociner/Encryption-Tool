@@ -1,14 +1,28 @@
 #!/usr/bin/env bash
+# Registers the .vault file type for the current user so double-clicking a
+# vault opens Crypto Vault. Writes only under ~/.local/share; no sudo needed.
+set -euo pipefail
+
+BIN="$HOME/Desktop/InstantENCDEC"
+MIME_DIR="$HOME/.local/share/mime"
+APP_DIR="$HOME/.local/share/applications"
+
+die() { echo "[-] Error: $*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "'$1' was not found. Install your distribution's $2 package and run this again."; }
 
 echo "=========================================="
 echo "   Crypto Vault Linux Installation Script "
 echo "=========================================="
 
+need update-mime-database shared-mime-info
+need update-desktop-database desktop-file-utils
+need xdg-mime xdg-utils
+
 # 1. Teach the OS what a .vault file is (MIME type registration)
 echo "[*] Step 1: Registering .vault file extension..."
-mkdir -p ~/.local/share/mime/packages/
+mkdir -p "$MIME_DIR/packages"
 
-cat << 'EOF' > ~/.local/share/mime/packages/x-vault.xml
+cat << 'XML' > "$MIME_DIR/packages/x-vault.xml"
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
     <mime-type type="application/x-vault">
@@ -16,46 +30,53 @@ cat << 'EOF' > ~/.local/share/mime/packages/x-vault.xml
         <glob pattern="*.vault"/>
     </mime-type>
 </mime-info>
-EOF
+XML
 
-# Update the local MIME database to apply the new file type rule
-update-mime-database ~/.local/share/mime
+update-mime-database "$MIME_DIR"
 
 
-# 2. Create the desktop launcher file pointing to the new compiled binary name
+# 2. Create the desktop launcher that opens .vault files with the binary
 echo "[*] Step 2: Creating application registry entry..."
-mkdir -p ~/.local/share/applications/
+mkdir -p "$APP_DIR"
 
-cat << EOF > ~/.local/share/applications/cryptovault.desktop
+cat << DESKTOP > "$APP_DIR/cryptovault.desktop"
 [Desktop Entry]
 Name=Crypto Vault Decryptor
-Exec=$HOME/Desktop/InstantENCDEC "%f"
+Exec="$BIN" %f
 Terminal=false
 Type=Application
 NoDisplay=true
 MimeType=application/x-vault;
-EOF
+DESKTOP
 
 
-# 3. Secure correct execution permissions for the new binary name
-echo "[*] Step 3: Setting executable permissions..."
-chmod +x ~/.local/share/applications/cryptovault.desktop
-
-# Check if the renamed binary is on the desktop yet, and fix permissions if it is
-if [ -f "$HOME/Desktop/InstantENCDEC" ]; then
-    chmod +x "$HOME/Desktop/InstantENCDEC"
-    echo "[+] Successfully granted execute permission to the InstantENCDEC app binary."
+# 3. Make the binary executable, if it is already in place
+echo "[*] Step 3: Checking the InstantENCDEC binary..."
+BIN_READY=0
+if [ -f "$BIN" ]; then
+    chmod +x "$BIN"
+    BIN_READY=1
+    echo "[+] Found $BIN and made it executable."
 else
-    echo "[-] Note: 'InstantENCDEC' binary not found on Desktop yet. Remember to place it there."
+    echo "[!] $BIN not found. Put the binary there, then run: chmod +x \"$BIN\""
 fi
 
 
-# 4. Refresh databases and lock in the final defaults
+# 4. Refresh databases and make Crypto Vault the default for .vault files
 echo "[*] Step 4: Finalizing system file associations..."
-update-desktop-database ~/.local/share/applications/
+update-desktop-database "$APP_DIR"
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}"   # xdg-mime writes mimeapps.list here
 xdg-mime default cryptovault.desktop application/x-vault
+# xdg-mime can fail without a non-zero exit code, so check the result
+if [ "$(xdg-mime query default application/x-vault 2>/dev/null)" != "cryptovault.desktop" ]; then
+    die "Could not make Crypto Vault the default app for .vault files (xdg-mime default failed)."
+fi
 
 echo "------------------------------------------"
-echo "[+] Success! Instant Crypto Vault is fully deployed."
-echo "    Double-clicking any .vault file will now launch your decryption prompt."
+if [ "$BIN_READY" -eq 1 ]; then
+    echo "[+] Done. Double-clicking a .vault file now asks for its password."
+else
+    echo "[!] File type registered, but double-clicking a .vault file will not work"
+    echo "    until the binary is at $BIN."
+fi
 echo "=========================================="
