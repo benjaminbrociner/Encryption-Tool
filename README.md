@@ -1,5 +1,7 @@
 # Encryption-Tool (Crypto Vault)
 
+![license: MIT](https://img.shields.io/badge/license-MIT-green) ![python: 3.9+](https://img.shields.io/badge/python-3.9+-blue) ![release: v1.0.0](https://img.shields.io/badge/release-v1.0.0-informational)
+
 A small desktop tool that locks any file with a password and unlocks it again.
 Encrypting `report.pdf` creates `report.pdf.vault`. On Linux, double-clicking a
 `.vault` file asks for the password and opens the unlocked file.
